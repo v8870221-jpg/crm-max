@@ -1,0 +1,13 @@
+{
+  "name": "crm-zayavki",
+  "version": "1.0.0",
+  "description": "CRM для заявок из MAX (Челябинск/Новосибирск)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}

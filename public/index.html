@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1a56db">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>CRM Заявки</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- ЭКРАН ВХОДА -->
+  <div id="authScreen" class="auth-screen hidden">
+    <div class="auth-card">
+      <img src="/icons/icon-192.png" alt="" class="auth-logo">
+      <h1>CRM Заявки</h1>
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-auth-tab="login">Вход</button>
+        <button class="auth-tab" data-auth-tab="register">Регистрация</button>
+      </div>
+      <div id="loginForm" class="auth-form">
+        <input type="text" id="loginName" placeholder="Имя" autocomplete="username">
+        <input type="password" id="loginPass" placeholder="Пароль" autocomplete="current-password">
+        <button type="button" id="loginBtn" class="btn btn-primary btn-block">Войти</button>
+      </div>
+      <div id="registerForm" class="auth-form hidden">
+        <input type="text" id="regInvite" placeholder="Код-приглашение">
+        <input type="text" id="regName" placeholder="Имя" autocomplete="username">
+        <input type="password" id="regPass" placeholder="Пароль (мин. 4 символа)" autocomplete="new-password">
+        <button type="button" id="regBtn" class="btn btn-primary btn-block">Зарегистрироваться</button>
+      </div>
+      <div id="authError" class="auth-error hidden"></div>
+    </div>
+  </div>
+
+  <!-- ОСНОВНОЙ ЭКРАН -->
+  <div id="appScreen" class="app hidden">
+    <header class="topbar">
+      <div class="city-tabs">
+        <button class="city-tab active" data-city="chelyabinsk">Челябинск <span class="badge" id="cntChelyabinsk">0</span></button>
+        <button class="city-tab" data-city="novosibirsk">Новосибирск <span class="badge" id="cntNovosibirsk">0</span></button>
+      </div>
+      <div class="topbar-right">
+        <button class="icon-btn" id="btnInvites" title="Приглашения" hidden>👥</button>
+        <button class="icon-btn" id="btnLogout" title="Выйти">⎋</button>
+      </div>
+    </header>
+
+    <main class="content" id="content">
+      <!-- Вставка заявки -->
+      <section class="paste-box">
+        <textarea id="pasteArea" rows="3" placeholder="Вставьте текст заявки из MAX…"></textarea>
+        <div class="paste-actions">
+          <button class="btn btn-primary" id="btnAddOrder">Добавить заявку</button>
+          <button class="btn" id="btnFromClipboard">📋 Из буфера</button>
+        </div>
+      </section>
+
+      <!-- Баннер обнаруженного буфера -->
+      <div id="clipBanner" class="clip-banner hidden">
+        <span id="clipBannerText">В буфере обнаружена заявка</span>
+        <div class="clip-banner-actions">
+          <button class="btn btn-primary btn-sm" id="clipAdd">Добавить</button>
+          <button class="btn btn-sm" id="clipDismiss">Скрыть</button>
+        </div>
+      </div>
+
+      <!-- Управление списком -->
+      <section class="controls">
+        <select id="sortSel" class="ctl">
+          <option value="date_desc">Дата: новые сверху</option>
+          <option value="date_asc">Дата: старые сверху</option>
+          <option value="dir">По направлениям</option>
+          <option value="deadline">По сроку</option>
+        </select>
+        <select id="dirFilter" class="ctl">
+          <option value="">Все направления</option>
+        </select>
+      </section>
+
+      <!-- Таблица неотгруженных -->
+      <section class="table-section">
+        <h2>Не отгружённые <span class="sec-count" id="pendCount"></span></h2>
+        <div class="table-wrap">
+          <table class="orders-table" id="pendTable">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" id="checkAll" title="Выбрать все"></th>
+                <th>№</th><th>Дата</th><th>Товар</th><th class="num">Цена</th>
+                <th class="num">Наценка</th><th>Направление</th><th class="num">Итого</th><th>Срок</th>
+              </tr>
+            </thead>
+            <tbody id="pendBody"></tbody>
+          </table>
+        </div>
+        <div class="totals" id="pendTotals" hidden></div>
+        <div class="empty" id="pendEmpty">Нет неотгруженных заказов</div>
+      </section>
+
+      <!-- Лист отгруженных -->
+      <section class="table-section">
+        <div class="sec-head">
+          <h2>Лист отгруженных <span class="sec-count" id="shipCount"></span></h2>
+          <div class="sec-actions">
+            <button class="btn btn-sm" id="btnExportCurrent">⬇ CSV</button>
+            <button class="btn btn-sm btn-warn" id="btnResetSheet">Сбросить</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="orders-table shipped-table" id="shipTable">
+            <thead>
+              <tr>
+                <th>№</th><th>Дата</th><th>Товар</th><th class="num">Цена</th>
+                <th class="num">Наценка</th><th>Направление</th><th class="num">Итого</th><th>Отгружен</th>
+              </tr>
+            </thead>
+            <tbody id="shipBody"></tbody>
+          </table>
+        </div>
+        <div class="totals" id="shipTotals" hidden></div>
+        <div class="empty" id="shipEmpty">Лист пуст — заказы отгружаются кнопкой «✓ Отгружен»</div>
+      </section>
+
+      <!-- Месячный архив -->
+      <section class="table-section">
+        <h2>Отгруженные за месяц</h2>
+        <div id="monthList" class="month-list"></div>
+      </section>
+    </main>
+
+    <!-- Панель массового копирования -->
+    <div id="copyBar" class="copy-bar hidden">
+      <span id="copySelCount">Выбрано: 0</span>
+      <button class="btn btn-sm" id="btnCopyMany">Копировать по одному</button>
+      <button class="btn btn-sm" id="btnCopyAll">Копировать всё</button>
+      <button class="btn btn-sm" id="btnClearSel">✕</button>
+    </div>
+
+    <!-- Модалка копирования по одному -->
+    <div id="copyFlow" class="modal hidden">
+      <div class="modal-card copy-card">
+        <h3 id="copyFlowTitle">Копирование 1 из N</h3>
+        <pre id="copyFlowText" class="copy-raw"></pre>
+        <div class="modal-actions">
+          <button class="btn" id="copyFlowBack">← Назад</button>
+          <button class="btn btn-primary" id="copyFlowNext">Скопировано → Дальше</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Карточка заказа -->
+    <div id="orderModal" class="modal hidden">
+      <div class="modal-card order-card" id="orderCard"></div>
+    </div>
+
+    <!-- Диалоги -->
+    <div id="confirmModal" class="modal hidden">
+      <div class="modal-card confirm-card">
+        <h3 id="confirmTitle">Подтверждение</h3>
+        <p id="confirmText"></p>
+        <div class="modal-actions">
+          <button class="btn" id="confirmNo">Отмена</button>
+          <button class="btn btn-primary" id="confirmYes">ОК</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="directionModal" class="modal hidden">
+      <div class="modal-card">
+        <h3>Новое направление</h3>
+        <input type="text" id="dirName" placeholder="Название (например: Складской район)">
+        <div class="color-row" id="colorRow"></div>
+        <label class="check-row"><input type="checkbox" id="dirBoth" checked> Оба города</label>
+        <div class="modal-actions">
+          <button class="btn" id="dirCancel">Отмена</button>
+          <button class="btn btn-primary" id="dirSave">Создать</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="invitesModal" class="modal hidden">
+      <div class="modal-card">
+        <h3>Приглашения</h3>
+        <div class="modal-actions">
+          <button class="btn btn-primary" id="inviteCreate">+ Создать код</button>
+          <button class="btn" id="inviteClose">Закрыть</button>
+        </div>
+        <div id="inviteList" class="invite-list"></div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0">
+        <h3>База данных</h3>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 8px">
+          Копия всех заказов и сотрудников. Делайте выгрузку регулярно — на бесплатном хостинге база может стереться при обновлении.
+        </p>
+        <div class="modal-actions" style="margin-top:0">
+          <button class="btn" id="btnExportDb">⬇ Скачать базу</button>
+          <button class="btn btn-warn" id="btnImportDb">⬆ Загрузить базу</button>
+          <input type="file" id="importDbFile" accept="application/json,.json" hidden>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="/parser.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
