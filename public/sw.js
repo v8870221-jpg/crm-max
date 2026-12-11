@@ -1,5 +1,5 @@
 /* Service Worker — оболочка PWA (кэш статики, офлайн-старт) */
-const CACHE = 'crm-v1';
+const CACHE = 'crm-v2';
 const SHELL = [
   '/',
   '/index.html',

@@ -142,7 +142,10 @@ async function api(path, opts) {
   }
   let data = null;
   try { data = await res.json(); } catch (e) {}
-  if (res.status === 401) { logout(false); throw new Error('Сессия истекла — войдите снова'); }
+  if (res.status === 401) {
+    if (path === 'auth/login' || path === 'auth/register') throw new Error((data && data.error) || 'Неверный PIN-код');
+    logout(false); throw new Error('Сессия закончилась — введите PIN-код снова');
+  }
   if (!res.ok) throw new Error((data && data.error) || ('Ошибка ' + res.status));
   return data;
 }
@@ -299,9 +302,12 @@ function renderPending() {
       '<td class="col-check"><input type="checkbox" class="row-check" data-id="' + o.id + '"' + (state.selected.has(o.id) ? ' checked' : '') + '></td>' +
       '<td><b>' + esc(o.number || '—') + '</b></td>' +
       '<td>' + fmtDateShort(o.orderDate) + '</td>' +
-      '<td>' + esc((o.product || '').slice(0, 22)) + '</td>' +
+      '<td><a href="tel:' + esc(o.phone || '') + '">' + esc(o.phone || '—') + '</a></td>' +
+      '<td>' + esc(o.product || '—') + '</td>' +
+      '<td>' + esc([o.address, o.addrCity].filter(Boolean).join(', ') || '—') + '</td>' +
       '<td class="num">' + fmtMoney(o.price) + '</td>' +
       '<td class="num">' + (o.markup != null ? fmtMoney(o.markup) : '—') + '</td>' +
+      '<td class="num">' + (o.delivery != null ? fmtMoney(o.delivery) : '—') + '</td>' +
       '<td>' + dirBadge(dir) + '</td>' +
       '<td class="num"><b>' + fmtMoney(o.total) + '</b></td>' +
       '<td class="' + overdue.trim() + '">' + deadlineChip(o) + '</td>' +
@@ -328,9 +334,12 @@ function renderPending() {
 function renderShipped() {
   const body = $('#shipBody');
   const d = cur();
-  const curSheet = (d.sheets || []).find(s => !s.endedAt);
-  let list = ordersOf('shipped');
-  if (curSheet) list = list.filter(o => o.sheetId === curSheet.id);
+  const now = new Date();
+  let list = ordersOf('shipped').filter(o => {
+    if (!o.shippedAt) return false;
+    const dt = new Date(o.shippedAt);
+    return dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth();
+  });
   list.sort((a, b) => new Date(b.shippedAt) - new Date(a.shippedAt));
   $('#shipCount').textContent = '(' + list.length + ')';
   $('#shipEmpty').classList.toggle('hidden', list.length > 0);
@@ -340,9 +349,12 @@ function renderShipped() {
     return '<tr data-id="' + o.id + '">' +
       '<td><b>' + esc(o.number || '—') + '</b></td>' +
       '<td>' + fmtDateShort(o.orderDate) + '</td>' +
-      '<td>' + esc((o.product || '').slice(0, 22)) + '</td>' +
+      '<td><a href="tel:' + esc(o.phone || '') + '">' + esc(o.phone || '—') + '</a></td>' +
+      '<td>' + esc(o.product || '—') + '</td>' +
+      '<td>' + esc([o.address, o.addrCity].filter(Boolean).join(', ') || '—') + '</td>' +
       '<td class="num">' + fmtMoney(o.price) + '</td>' +
       '<td class="num">' + (o.markup != null ? fmtMoney(o.markup) : '—') + '</td>' +
+      '<td class="num">' + (o.delivery != null ? fmtMoney(o.delivery) : '—') + '</td>' +
       '<td>' + dirBadge(dir) + '</td>' +
       '<td class="num"><b>' + fmtMoney(o.total) + '</b></td>' +
       '<td>' + fmtDateTime(o.shippedAt) + '</td>' +
@@ -467,6 +479,7 @@ function findOrder(id) {
 /* ================= Карточка заказа ================= */
 function openOrder(id) {
   state.editing = false;
+  state.commentsOpen = false;
   renderOrderCard(id);
   $('#orderModal').classList.remove('hidden');
 }
@@ -484,50 +497,20 @@ function renderOrderCard(id) {
   const shippedBy = (d.users || []).find(u => u.id === o.shippedBy);
   const hist = (o.history || []).slice(-5).reverse();
 
-  const grid = state.editing ? editGrid(o, d) : (
-    '<div class="oc-grid">' +
-    cell('Дата заявки', fmtDateFull(o.orderDate)) +
-    cell('Телефон', o.phone ? '<a href="tel:' + esc(o.phone) + '" style="color:var(--primary)">' + esc(o.phone) + '</a>' : '—') +
-    cell('Товар', esc(o.product || '—')) +
-    cell('Цена', fmtMoney(o.price) + ' ₽') +
-    cell('Наценка', (o.markup != null ? fmtMoney(o.markup) + ' ₽' : '—') + (o.markupSource === 'auto' ? ' <small>(авто)</small>' : o.markupSource === 'text' ? ' <small>(из заявки)</small>' : '')) +
-    cell('Доставка', o.delivery != null ? fmtMoney(o.delivery) + ' ₽' : '—') +
-    cell('Итого', '<b>' + fmtMoney(o.total) + ' ₽</b>') +
-    cell('Направление', dirBadge(dir)) +
-    cell('Срок', deadlineChip(o) + (o.deadlineAt ? ' <small>' + fmtDateFull(o.deadlineAt) + '</small>' : '')) +
-    cell('Ответственный', esc(responsible ? responsible.name : '—')) +
-    (o.status === 'shipped' ? cell('Отгружен', fmtDateTime(o.shippedAt) + (shippedBy ? ' · ' + esc(shippedBy.name) : '')) : '') +
-    (o.addrCity || o.address ? '<div class="oc-addr"><div class="k">Адрес</div>' + esc([o.address, o.addrCity].filter(Boolean).join(', ')) + '</div>' : '') +
-    '</div>'
-  );
-
-  const histHtml = hist.length ? '<div class="oc-comments"><h4>История изменений</h4>' +
-    hist.map(h => '<div class="comment"><div>' + esc(Object.keys(h.changes).join(', ')) + '</div><div class="c-meta">' +
-      fmtDateTime(h.at) + '</div></div>').join('') + '</div>' : '';
-
+  const commentsHtml = state.commentsOpen ? ('<div class="oc-comments"><h4>Комментарии (' + comments.length + ')</h4>' +
+    comments.map(c => { const u = (d.users || []).find(x => x.id === c.userId); return '<div class="comment">' + esc(c.text) + '<div class="c-meta">' + esc(u ? u.name : '') + ' · ' + fmtDateTime(c.at) + '</div></div>'; }).join('') +
+    '<div class="comment-form"><input type="text" id="cInput" placeholder="Комментарий…"><button class="btn btn-primary btn-sm" id="cSend">→</button></div></div>') : '';
   $('#orderCard').innerHTML =
-    '<div class="oc-head">' +
-    '<div><div class="oc-num">' + esc(o.number || 'Без номера') + (o.urgent ? ' <span class="status-chip chip-over">срочно</span>' : '') + '</div>' +
-    '<div class="oc-date">' + fmtDateFull(o.orderDate) + ' · ' + (o.status === 'shipped' ? 'отгружен' : 'не отгружён') + '</div></div>' +
-    '<button class="icon-btn" id="ocClose">✕</button></div>' +
-    grid +
+    '<div class="oc-head"><div class="oc-num">Действия с заказом</div><button class="icon-btn" id="ocClose">✕</button></div>' +
+    (state.editing ? editGrid(o, d) : '') +
     '<div class="oc-actions">' +
-    (o.status === 'shipped'
-      ? '<button class="btn" id="ocUnship">↩ Вернуть в неотгруженные</button>'
-      : '<button class="btn btn-green" id="ocShip">✓ Отгружен</button>') +
-    '<button class="btn" id="ocCopy">📋 Копировать</button>' +
+    (o.status === 'shipped' ? '<button class="btn" id="ocUnship">↩ Вернуть в неотгруженные</button>' : '<button class="btn btn-green" id="ocShip">✓ Отгружен</button>') +
+    '<button class="btn" id="ocCopy">📋 Копировать заявку</button>' +
     '<button class="btn" id="ocRoute">🗺 Маршрут</button>' +
     '<button class="btn urgent-toggle' + (o.urgent ? ' on' : '') + '" id="ocUrgent">' + (o.urgent ? 'Срочно ✓' : 'Срочно') + '</button>' +
     '<button class="btn" id="ocEdit">' + (state.editing ? 'Отмена' : '✎ Редактировать') + '</button>' +
-    '<button class="btn btn-danger" id="ocDelete">🗑 Удалить</button>' +
-    '</div>' +
-    '<div class="oc-comments"><h4>Комментарии (' + comments.length + ')</h4>' +
-    comments.map(c => {
-      const u = (d.users || []).find(x => x.id === c.userId);
-      return '<div class="comment">' + esc(c.text) + '<div class="c-meta">' + esc(u ? u.name : '') + ' · ' + fmtDateTime(c.at) + '</div></div>';
-    }).join('') +
-    '<div class="comment-form"><input type="text" id="cInput" placeholder="Комментарий…"><button class="btn btn-primary btn-sm" id="cSend">→</button></div></div>' +
-    histHtml;
+    '<button class="btn" id="ocComments">💬 Комментарии (' + comments.length + ')</button>' +
+    '<button class="btn btn-danger" id="ocDelete">🗑 Удалить</button></div>' + commentsHtml;
 
   // обработчики
   $('#ocClose').onclick = closeOrder;
@@ -548,14 +531,15 @@ function renderOrderCard(id) {
     catch (e) { toast(e.message, true); }
   };
   $('#ocEdit').onclick = () => { state.editing = !state.editing; renderOrderCard(o.id); };
+  $('#ocComments').onclick = () => { state.commentsOpen = !state.commentsOpen; renderOrderCard(o.id); };
   $('#ocDelete').onclick = async () => {
     const ok = await confirmDlg('Удалить заказ?', (o.number || '') + ' — будет перемещён в архив удалённых');
     if (!ok) return;
     try { await api('orders/' + o.id, { method: 'DELETE' }); closeOrder(); await refresh(); toast('Заказ удалён'); }
     catch (e) { toast(e.message, true); }
   };
-  $('#cSend').onclick = sendComment;
-  $('#cInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendComment(); });
+  const cSend = $('#cSend'); if (cSend) cSend.onclick = sendComment;
+  const cInput = $('#cInput'); if (cInput) cInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendComment(); });
 
   if (state.editing) bindEdit(o, d);
 
@@ -908,9 +892,10 @@ async function init() {
 
   // кнопка создания направления в фильтре
   const addDirBtn = document.createElement('button');
-  addDirBtn.className = 'btn btn-sm';
-  addDirBtn.textContent = '+ Направление';
-  addDirBtn.style.marginLeft = '6px';
+  addDirBtn.className = 'btn btn-sm btn-primary add-direction-btn';
+  addDirBtn.type = 'button';
+  addDirBtn.id = 'btnAddDirection';
+  addDirBtn.textContent = '＋ Добавить направление';
   addDirBtn.onclick = () => {
     $('#dirName').value = '';
     $('#directionModal').classList.remove('hidden');

@@ -18,14 +18,11 @@
     <div class="auth-card">
       <img src="/icons/icon-192.png" alt="" class="auth-logo">
       <h1>CRM Заявки</h1>
-      <div class="auth-tabs">
-        <button class="auth-tab active" data-auth-tab="login">Вход</button>
-        <button class="auth-tab" data-auth-tab="register">Регистрация</button>
-      </div>
+      <div class="auth-tabs"><span class="auth-tab active">Код доступа</span></div>
       <div id="loginForm" class="auth-form">
-        <input type="text" id="loginName" placeholder="Имя" autocomplete="username">
-        <input type="password" id="loginPass" placeholder="Пароль" autocomplete="current-password">
-        <button type="button" id="loginBtn" class="btn btn-primary btn-block">Войти</button>
+        <input type="text" id="loginName" value="admin" autocomplete="username" hidden>
+        <input type="password" id="loginPass" placeholder="Введите PIN-код" autocomplete="current-password">
+        <button type="button" id="loginBtn" class="btn btn-primary btn-block">Открыть CRM</button>
       </div>
       <div id="registerForm" class="auth-form hidden">
         <input type="text" id="regInvite" placeholder="Код-приглашение">
@@ -46,7 +43,8 @@
       </div>
       <div class="topbar-right">
         <button class="icon-btn" id="btnInvites" title="Приглашения" hidden>👥</button>
-        <button class="icon-btn" id="btnLogout" title="Выйти">⎋</button>
+        <button class="icon-btn" id="btnLogout" title="Закрыть сессию" hidden>⎋</button>
+        
       </div>
     </header>
 
@@ -90,8 +88,8 @@
             <thead>
               <tr>
                 <th class="col-check"><input type="checkbox" id="checkAll" title="Выбрать все"></th>
-                <th>№</th><th>Дата</th><th>Товар</th><th class="num">Цена</th>
-                <th class="num">Наценка</th><th>Направление</th><th class="num">Итого</th><th>Срок</th>
+                <th>№</th><th>Дата</th><th>Телефон</th><th>Товар</th><th>Адрес</th><th class="num">Цена</th>
+                <th class="num">Наценка</th><th class="num">Доставка</th><th>Направление</th><th class="num">Итого</th><th>Срок</th>
               </tr>
             </thead>
             <tbody id="pendBody"></tbody>
@@ -104,18 +102,18 @@
       <!-- Лист отгруженных -->
       <section class="table-section">
         <div class="sec-head">
-          <h2>Лист отгруженных <span class="sec-count" id="shipCount"></span></h2>
+          <h2>Отгруженные в этом месяце <span class="sec-count" id="shipCount"></span></h2>
           <div class="sec-actions">
             <button class="btn btn-sm" id="btnExportCurrent">⬇ CSV</button>
-            <button class="btn btn-sm btn-warn" id="btnResetSheet">Сбросить</button>
+            <button class="btn btn-sm btn-warn" id="btnResetSheet" hidden>Сбросить лист</button>
           </div>
         </div>
         <div class="table-wrap">
           <table class="orders-table shipped-table" id="shipTable">
             <thead>
               <tr>
-                <th>№</th><th>Дата</th><th>Товар</th><th class="num">Цена</th>
-                <th class="num">Наценка</th><th>Направление</th><th class="num">Итого</th><th>Отгружен</th>
+                <th>№</th><th>Дата</th><th>Телефон</th><th>Товар</th><th>Адрес</th><th class="num">Цена</th>
+                <th class="num">Наценка</th><th class="num">Доставка</th><th>Направление</th><th class="num">Итого</th><th>Отгружен</th>
               </tr>
             </thead>
             <tbody id="shipBody"></tbody>
@@ -127,7 +125,7 @@
 
       <!-- Месячный архив -->
       <section class="table-section">
-        <h2>Отгруженные за месяц</h2>
+        <h2>Архив отгруженных · за всё время</h2>
         <div id="monthList" class="month-list"></div>
       </section>
     </main>
